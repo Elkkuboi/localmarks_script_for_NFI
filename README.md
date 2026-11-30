@@ -77,6 +77,9 @@ change the settings, delete the old results first.
   - `DBH_mean`, `DBH_sd`, `DBH_max`, `DBH_gini`, `DBH_bowley` and the same
     for `H`: mean, standard deviation, maximum, Gini coefficient and Bowley
     skewness
+  - `DBH_gini_conditional`, `H_gini_conditional`: conditional Gini
+    coefficient, which compares the tree with the other trees within `r`,
+    `NA` for the grid
   - `Species_gini_simpson`: Gini-Simpson index of the species
   - `Species_mingling`: share of the other trees within `r` that are of
     another species, `NA` for the grid

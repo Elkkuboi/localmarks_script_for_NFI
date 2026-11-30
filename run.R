@@ -78,10 +78,11 @@ map_result <- function(file, map) {
   trees <- read_map(file)
   grid_means <- mean_indices(trees, circle_grid(window_r, grid_step))
   tree_means <- mean_indices(trees, NULL)
-  # Mingling is computed only around the trees
-  grid_means$Species_mingling <- NA
+  # The conditional Gini and mingling are computed only around the trees, so
+  # the grid gets NA for them
+  grid_means[setdiff(names(tree_means), names(grid_means))] <- NA
   indices <- rbind(
-    data.frame(map = map, reference = "grid", grid_means),
+    data.frame(map = map, reference = "grid", grid_means[names(tree_means)]),
     data.frame(map = map, reference = "tree", tree_means)
   )
   holes <- data.frame(map = map, n_holes = count_holes(trees))
