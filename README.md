@@ -1,88 +1,125 @@
 # localmarks script for NFI
 
-`run.R` computes local indices and holes for a folder of tree maps with the
-[localmarks](https://github.com/Elkkuboi/localmarks) package. For each map it
+`run.R` goes through a folder of tree maps and gives two tables:
 
-1. drops the trees with DBH over `max_dbh`,
-2. computes the indices at each radius in `radii`, around the points of a
-   grid inside the map and around each tree, and takes their means over the
-   map,
-3. counts the holes with the donut test.
+- `indices.csv`: local indices of each map, such as the basal area, volume
+  and number of trees per hectare, the size of the trees and the mixture of
+  species. They are computed within 10, 20 and 30 m around the points of a
+  10 m grid and around each tree, and averaged over the map.
+- `holes.csv`: the number of holes, or gaps in the forest, in each map,
+  found with a donut test.
 
-A map is a data frame saved as an `.rds` file, with one row per tree and the
-columns `X` and `Y` (m, centre of the map at the origin), `H`, `DBH` (cm),
-`Species` (1 pine, 2 spruce, 3 broadleaf), `Status` (`"Dead"` for a dead
-tree) and `V`.
+Each map is an `.rds` file with one row per tree and the columns `X` and `Y`
+(m, the centre of the map at the origin), `H` (m), `DBH` (cm), `Species`
+(1 pine, 2 spruce, 3 broadleaf), `Status` (`"Dead"` for a dead tree) and `V`
+(m³).
 
 ## Installation
 
-On Windows, install [Rtools](https://cran.r-project.org/bin/windows/Rtools/)
-for your version of R first, because divspot has to be built from source.
+The packages are in the `packages` folder of the delivery. Set the working
+directory of R to the delivery folder, or write the full paths of the files.
 
-localmarks needs the divspot package. Its GitHub repository is private, so
-ask its author for access and accept the invitation. Then make a token on
-<https://github.com/settings/tokens>: choose *Generate new token (classic)*,
-tick `repo` and copy the token. Then run in R:
+1. Install the packages that divspot needs from CRAN:
+
+   ``` r
+   install.packages(c("Rcpp", "RcppParallel", "dplyr", "igraph", "spatstat.explore", "terra"))
+   ```
+
+2. Install divspot. `divspot_0.9.1.zip` is built for Windows and R 4.6, so
+   it does not need Rtools:
+
+   ``` r
+   install.packages("packages/divspot_0.9.1.zip", repos = NULL, type = "win.binary")
+   ```
+
+3. Install localmarks:
+
+   ``` r
+   install.packages("packages/localmarks_0.0.0.9000.tar.gz", repos = NULL, type = "source")
+   ```
+
+If your R is not 4.6, the divspot binary does not work. Then install
+[Rtools](https://cran.r-project.org/bin/windows/Rtools/) for your version
+of R and install divspot from its source instead of step 2:
 
 ``` r
-install.packages(c("remotes", "dplyr", "igraph", "spatstat.explore", "terra"))
-remotes::install_github("antiphon/divspot", auth_token = "your token")
-remotes::install_github("Elkkuboi/localmarks")
+install.packages("packages/divspot_0.9.1.tar.gz", repos = NULL, type = "source")
 ```
 
-## Settings
-
-The settings are at the start of `run.R`:
-
-- `map_dir`: folder of the maps
-- `out_dir`: folder of the results
-- `window_r`: radius of the map (m)
-- `grid_step`: spacing of the grid (m)
-- `radii`: radii of the neighbourhoods (m)
-- `max_dbh`: largest DBH that is kept (cm)
-- `hole_step`: spacing of the grid of the donut test (m)
-- `hole_radii`: radii of the donuts (m)
-- `theta0`, `prob`, `gap`, `drop`: settings of `lmk_donut()` and
-  `lmk_holes()`
-
-Write the full paths of the folders with forward slashes, for example
-`"C:/Users/anna/nfi/maps"`.
+The code is also on GitHub, both
+[localmarks](https://github.com/Elkkuboi/localmarks) and
+[this script](https://github.com/Elkkuboi/localmarks_script_for_NFI).
 
 ## Running
 
-Open `run.R` in RStudio, set the folders and click *Source*. The script
-prints one line for each map. The result of each map is saved in `out_dir`
-as `<map>.rds`, and a map that already has a result is skipped. If the run
-stops, run the script again and it goes on from where it stopped. If you
-change the settings, delete the old results first.
+Open `run.R` in RStudio and write the folders at the start: `map_dir` for
+the maps and `out_dir` for the results. Use full paths with forward slashes,
+for example `"C:/Users/anna/nfi/maps"`. Then click *Source*.
+
+The script prints a line for each map when it is done, for example
+`3/527 plot_17: done`. A map takes about half a minute. The result of each
+map is saved in `out_dir` right away, so if the run stops, click *Source*
+again: the maps that are already done print `already done` and are skipped.
+When all maps are done, the script writes `indices.csv` and `holes.csv` to
+`out_dir`.
+
+The other settings are also at the start of `run.R`. If you change them,
+delete the old results first.
 
 ## Results
 
-`indices.csv` has one row for each map, reference and radius:
+`indices.csv` has six rows for each map, one for each reference and radius:
 
 - `map`: name of the map file without `.rds`
 - `reference`: `grid` for the grid points, `tree` for the trees
-- `r`: radius (m)
-- the means of the indices over the reference points of the map:
-  - `n`: number of trees within `r` (for `tree`, the tree itself is one of
-    them)
-  - `intensity`: trees per hectare
-  - `covered`: share of the reference points that have trees within `r`
-  - `ba_per_area`, `ba_con_per_area`, `ba_bl_per_area`,
-    `ba_dead_per_area`: basal area of all, coniferous, broadleaf and dead
-    trees (m²/ha)
-  - `V_per_area`: sum of `V` per hectare
-  - `con_per_area`, `bl_per_area`, `dead_per_area`: coniferous, broadleaf and
-    dead trees per hectare
-  - `DBH_mean`, `DBH_sd`, `DBH_max`, `DBH_gini`, `DBH_bowley` and the same
-    for `H`: mean, standard deviation, maximum, Gini coefficient and Bowley
-    skewness
-  - `DBH_gini_conditional`, `H_gini_conditional`: conditional Gini
-    coefficient, which compares the tree with the other trees within `r`,
-    `NA` for the grid
-  - `Species_gini_simpson`: Gini-Simpson index of the species
-  - `Species_mingling`: share of the other trees within `r` that are of
-    another species, `NA` for the grid
+- `r`: radius of the neighbourhood (m)
+- `n`: number of trees within `r`
+- `intensity`: trees per hectare
+- `covered`: share of the reference points with at least one tree within `r`
+  (0–1)
+- `ba_per_area`: basal area (m²/ha)
+- `ba_con_per_area`: basal area of conifers (m²/ha)
+- `ba_bl_per_area`: basal area of broadleaf trees (m²/ha)
+- `ba_dead_per_area`: basal area of dead trees (m²/ha)
+- `V_per_area`: volume (m³/ha)
+- `con_per_area`: conifers per hectare
+- `bl_per_area`: broadleaf trees per hectare
+- `dead_per_area`: dead trees per hectare
+- `DBH_mean`: mean DBH (cm)
+- `DBH_sd`: standard deviation of DBH (cm)
+- `DBH_max`: largest DBH (cm)
+- `DBH_gini`: Gini coefficient of DBH (0–1)
+- `DBH_bowley`: Bowley skewness of DBH (from −1 to 1)
+- `DBH_gini_conditional`: conditional Gini coefficient of DBH, how much the
+  tree differs from the other trees within `r` (0–1, `NA` for the grid)
+- `H_mean`: mean height (m)
+- `H_sd`: standard deviation of height (m)
+- `H_max`: largest height (m)
+- `H_gini`: Gini coefficient of height (0–1)
+- `H_bowley`: Bowley skewness of height (from −1 to 1)
+- `H_gini_conditional`: conditional Gini coefficient of height (0–1, `NA`
+  for the grid)
+- `Species_gini_simpson`: Gini-Simpson index of the species, the share of
+  pairs of trees within `r` that are of different species (0–1)
+- `Species_mingling`: share of the other trees within `r` that are of
+  another species than the tree (0–1, `NA` for the grid)
 
-`holes.csv` has one row for each map: `map` and `n_holes`, the number of
-holes.
+All columns from `n` on are means over the grid points or the trees of the
+map. A mean leaves out the points where the index is `NA`, such as the
+standard deviation where there are fewer than two trees.
+
+`holes.csv` has one row for each map:
+
+- `map`: name of the map file without `.rds`
+- `n_holes`: number of holes
+
+## Good to know
+
+- The indices around a tree include the tree itself, except
+  `Species_mingling` and the `_gini_conditional` columns, which compare the
+  tree with the other trees.
+- The numbers of holes differ a little from the earlier forestindices
+  delivery, because the implementation differs in details.
+- The indices of the grid differ from the September delivery. Then the grid
+  reached out to the farthest tree of the map, now it reaches exactly 300 m
+  from the centre.

@@ -1,7 +1,7 @@
-# Local indices and holes of tree maps, computed with the localmarks package.
-# Set the folders and settings below and run the whole script. A map whose
-# result is already in out_dir is skipped, so a stopped run goes on from where
-# it stopped.
+# Computes local indices and the number of holes for each tree map in a
+# folder, with the localmarks package. The script has three parts: the
+# settings, small functions for the steps and the run over the maps. Set the
+# folders and run the whole script with Source.
 
 library(localmarks)
 
@@ -9,26 +9,42 @@ library(localmarks)
 map_dir <- "maps"
 out_dir <- "results"
 
-# Indices: radius of the map (m), spacing of the grid (m), radii of the
-# neighbourhoods (m) and the largest DBH (cm) that is kept
-window_r <- 300
-grid_step <- 10
-radii <- c(10, 20, 30)
+# Radius of the map (m) and the largest DBH (cm) that is kept
+map_radius <- 300
 max_dbh <- 150
 
-# Holes: spacing of the grid (m), radii of the donuts (m) and the settings of
-# lmk_donut() and lmk_holes()
+# Indices: spacing of the grid (m) and radii of the neighbourhoods (m)
+grid_step <- 10
+radii <- c(10, 20, 30)
+
+# Columns to sum, to describe with statistics and to treat as classes
+total_columns <- c("ba", "ba_con", "ba_bl", "ba_dead", "V", "con", "bl", "dead")
+value_columns <- c("DBH", "H")
+class_columns <- "Species"
+
+# Area that the sums are given for: 1e4 m², which is a hectare
+per_area <- 1e4
+
+# Holes: radius of the hole grid (m), which stays 1 m inside the edge of the
+# map as in the forestindices delivery, and spacing of the grid (m)
+hole_grid_radius <- 299
 hole_step <- 1
+
+# Radii of the donuts (m) and the settings of lmk_donut() and lmk_holes()
 hole_radii <- c(7, 9, 11, 13, 15, 17)
 theta0 <- 0.85
 prob <- 0.85
 gap <- 3
 drop <- 25.5
 
-# Trees of a map with DBH at most max_dbh, and the columns to sum
-read_map <- function(file) {
+# Trees of a map with DBH at most max_dbh
+read_trees <- function(file) {
   trees <- readRDS(file)
-  trees <- trees[which(trees$DBH <= max_dbh), ]
+  return(trees[which(trees$DBH <= max_dbh), ])
+}
+
+# Adds basal area (m²) and conifer, broadleaf and dead columns to the trees
+add_columns <- function(trees) {
   trees$ba <- pi * (trees$DBH / 200)^2
   trees$con <- trees$Species %in% 1:2
   trees$bl <- trees$Species == 3
@@ -39,73 +55,110 @@ read_map <- function(file) {
   return(trees)
 }
 
-# Grid points inside a circle of radius r around the origin
-circle_grid <- function(r, step) {
-  grid <- lmk_grid_points(c(-r, r), c(-r, r), step)
-  return(grid[grid$x^2 + grid$y^2 <= r^2, ])
+# Grid points within a radius from the centre of the map
+circle_grid <- function(radius, step) {
+  grid <- lmk_grid_points(c(-radius, radius), c(-radius, radius), step)
+  inside <- grid$x^2 + grid$y^2 <= radius^2
+  return(grid[inside, ])
 }
 
-# Means of the indices over the map, one row per radius, around the points of
-# at or, when at is NULL, around the trees
-mean_indices <- function(trees, at) {
+# Indices around the points of at, or around each tree when at is NULL
+point_indices <- function(trees, r, at) {
+  nb <- lmk_neighbourhoods(trees$X, trees$Y, r = r, at = at)
+  indices <- lmk_indices(
+    trees, nb,
+    total = total_columns, value = value_columns, class = class_columns,
+    per = per_area
+  )
+  return(indices)
+}
+
+# Mean of each index over the reference points, as a data frame of one row
+mean_indices <- function(indices) {
+  indices$x <- NULL
+  indices$y <- NULL
+  means <- colMeans(indices, na.rm = TRUE)
+  return(as.data.frame(as.list(means)))
+}
+
+# Means of the indices with one row for each radius
+radius_means <- function(trees, at) {
   rows <- NULL
   for (r in radii) {
-    nb <- lmk_neighbourhoods(trees$X, trees$Y, r = r, at = at)
-    res <- lmk_indices(
-      trees, nb,
-      total = c("ba", "ba_con", "ba_bl", "ba_dead", "V", "con", "bl", "dead"),
-      value = c("DBH", "H"), class = "Species", per = 1e4
-    )
-    res$x <- NULL
-    res$y <- NULL
-    rows <- rbind(rows, as.data.frame(t(colMeans(res, na.rm = TRUE))))
+    indices <- point_indices(trees, r, at)
+    rows <- rbind(rows, mean_indices(indices))
   }
   return(rows)
 }
 
+# Means around the grid points; the conditional Gini and mingling are NA
+grid_means <- function(trees) {
+  grid <- circle_grid(map_radius, grid_step)
+  means <- radius_means(trees, grid)
+  means[paste0(value_columns, "_gini_conditional")] <- NA
+  means[paste0(class_columns, "_mingling")] <- NA
+  return(means)
+}
+
+# Index means of a map, first around the grid points and then around the trees
+map_indices <- function(trees, map) {
+  grid <- grid_means(trees)
+  tree <- radius_means(trees, NULL)
+  indices <- rbind(
+    data.frame(map = map, reference = "grid", grid[names(tree)]),
+    data.frame(map = map, reference = "tree", tree)
+  )
+  return(indices)
+}
+
+# Donut tests at each radius around the points of the hole grid
+donut_tests <- function(trees) {
+  grid <- circle_grid(hole_grid_radius, hole_step)
+  donuts <- NULL
+  for (r in hole_radii) {
+    donut <- lmk_donut(trees$X, trees$Y, r = r, at = grid, theta0 = theta0)
+    donuts <- rbind(donuts, donut)
+  }
+  return(donuts)
+}
+
 # Number of holes in a map
 count_holes <- function(trees) {
-  at <- circle_grid(window_r - 1, hole_step)
-  donut <- do.call(rbind, lapply(hole_radii, function(r) {
-    return(lmk_donut(trees$X, trees$Y, r = r, at = at, theta0 = theta0))
-  }))
-  holes <- lmk_holes(donut, prob = prob, gap = gap, drop = drop)
+  holes <- lmk_holes(donut_tests(trees), prob = prob, gap = gap, drop = drop)
   return(length(unique(holes$hole)))
 }
 
-# Indices and number of holes of one map
+# Index means and number of holes of a map
 map_result <- function(file, map) {
-  trees <- read_map(file)
-  grid_means <- mean_indices(trees, circle_grid(window_r, grid_step))
-  tree_means <- mean_indices(trees, NULL)
-  # The conditional Gini and mingling are computed only around the trees, so
-  # the grid gets NA for them
-  grid_means[setdiff(names(tree_means), names(grid_means))] <- NA
-  indices <- rbind(
-    data.frame(map = map, reference = "grid", grid_means[names(tree_means)]),
-    data.frame(map = map, reference = "tree", tree_means)
-  )
+  trees <- add_columns(read_trees(file))
+  indices <- map_indices(trees, map)
   holes <- data.frame(map = map, n_holes = count_holes(trees))
   return(list(indices = indices, holes = holes))
 }
 
+# Run: each map without a result in out_dir is computed and its result saved,
+# and then the results of all maps are written to indices.csv and holes.csv
 files <- list.files(map_dir, pattern = "\\.rds$", full.names = TRUE)
 maps <- sub("\\.rds$", "", basename(files))
-out_files <- file.path(out_dir, basename(files))
+result_files <- file.path(out_dir, basename(files))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 for (i in seq_along(files)) {
   progress <- sprintf("%d/%d %s:", i, length(files), maps[i])
-  if (file.exists(out_files[i])) {
+  if (file.exists(result_files[i])) {
     cat(progress, "already done\n")
-    next
+  } else {
+    saveRDS(map_result(files[i], maps[i]), result_files[i])
+    cat(progress, "done\n")
   }
-  saveRDS(map_result(files[i], maps[i]), out_files[i])
-  cat(progress, "done\n")
 }
 
-results <- lapply(out_files, readRDS)
-indices <- do.call(rbind, lapply(results, function(x) x$indices))
-holes <- do.call(rbind, lapply(results, function(x) x$holes))
+indices <- NULL
+holes <- NULL
+for (file in result_files) {
+  result <- readRDS(file)
+  indices <- rbind(indices, result$indices)
+  holes <- rbind(holes, result$holes)
+}
 write.csv(indices, file.path(out_dir, "indices.csv"), row.names = FALSE)
 write.csv(holes, file.path(out_dir, "holes.csv"), row.names = FALSE)
