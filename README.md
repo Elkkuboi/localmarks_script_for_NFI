@@ -60,16 +60,27 @@ The script first prints how many maps are already done and how many it
 computes, and then a line for each map that is done, for example
 `3/527 plot_17: done`. A map takes about half a minute. The result of each
 map is saved in `out_dir` right away, so if the run stops, click *Source*
-again and the maps that are already done are skipped. When all maps are
-done, the script writes `indices.csv` and `holes.csv` to `out_dir`.
+again and the maps that are already done are skipped. If you stopped the run
+yourself, wait a minute first, because the R sessions still finish the maps
+they are computing. If a map fails, the run stops with an error that names
+the map: fix the map or move it out of `map_dir`, and click *Source* again.
+When all maps are done, the script writes `indices.csv` and `holes.csv` to
+`out_dir`.
 
 `workers` at the start of `run.R` is the number of maps that are computed at
 the same time, each in its own R session. The maps are computed in groups of
 `workers` maps, and the lines of a group are printed when the whole group is
-done. Each map needs about 1.5 GB of memory, so 8 workers need about 12 GB.
-Keep `workers` at most the number of cores, which `parallel::detectCores()`
-gives, and make it smaller if the computer runs out of memory. Changing
-`workers` does not change the results.
+done. Changing `workers` does not change the results.
+
+Each map needs about 1.5 GB of memory and a large map up to 2 GB, so 8
+workers need 12 to 16 GB. Each R session also gets a copy of everything in
+the Environment pane of RStudio, so remove large objects from it before you
+click *Source*. Keep `workers` at most the number of cores, which
+`parallel::detectCores()` gives, and make it smaller if the computer runs out
+of memory.
+
+The first time, Windows may ask whether R may use the network. The R
+sessions only talk to each other inside the computer, so *Cancel* is fine.
 
 The other settings are also at the start of `run.R`. If you change them,
 delete the old results first.

@@ -140,9 +140,13 @@ map_result <- function(file, map) {
   return(list(indices = indices, holes = holes))
 }
 
-# Computes map i and saves its result in out_dir
+# Computes map i and saves its result in out_dir, naming the map in an error
 compute_map <- function(i) {
-  saveRDS(map_result(files[i], maps[i]), result_files[i])
+  result <- tryCatch(
+    map_result(files[i], maps[i]),
+    error = function(e) stop(maps[i], ": ", conditionMessage(e), call. = FALSE)
+  )
+  saveRDS(result, result_files[i])
   return(invisible(NULL))
 }
 
