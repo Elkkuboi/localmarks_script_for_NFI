@@ -91,14 +91,15 @@ delete the old results first.
 - `DBH_gini`: Gini coefficient of DBH (0–1)
 - `DBH_bowley`: Bowley skewness of DBH (from −1 to 1)
 - `DBH_gini_conditional`: conditional Gini coefficient of DBH, how much the
-  tree differs from the other trees within `r` (0–1, `NA` for the grid)
+  tree differs from the other trees within `r` (0 or more, usually below 1;
+  `NA` for the grid)
 - `H_mean`: mean height (m)
 - `H_sd`: standard deviation of height (m)
 - `H_max`: largest height (m)
 - `H_gini`: Gini coefficient of height (0–1)
 - `H_bowley`: Bowley skewness of height (from −1 to 1)
-- `H_gini_conditional`: conditional Gini coefficient of height (0–1, `NA`
-  for the grid)
+- `H_gini_conditional`: conditional Gini coefficient of height (0 or more,
+  usually below 1; `NA` for the grid)
 - `Species_gini_simpson`: Gini-Simpson index of the species, the share of
   pairs of trees within `r` that are of different species (0–1)
 - `Species_mingling`: share of the other trees within `r` that are of
