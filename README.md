@@ -56,12 +56,20 @@ Open `run.R` in RStudio and write the folders at the start: `map_dir` for
 the maps and `out_dir` for the results. Use full paths with forward slashes,
 for example `"C:/Users/anna/nfi/maps"`. Then click *Source*.
 
-The script prints a line for each map when it is done, for example
+The script first prints how many maps are already done and how many it
+computes, and then a line for each map that is done, for example
 `3/527 plot_17: done`. A map takes about half a minute. The result of each
 map is saved in `out_dir` right away, so if the run stops, click *Source*
-again: the maps that are already done print `already done` and are skipped.
-When all maps are done, the script writes `indices.csv` and `holes.csv` to
-`out_dir`.
+again and the maps that are already done are skipped. When all maps are
+done, the script writes `indices.csv` and `holes.csv` to `out_dir`.
+
+`workers` at the start of `run.R` is the number of maps that are computed at
+the same time, each in its own R session. The maps are computed in groups of
+`workers` maps, and the lines of a group are printed when the whole group is
+done. Each map needs about 1.5 GB of memory, so 8 workers need about 12 GB.
+Keep `workers` at most the number of cores, which `parallel::detectCores()`
+gives, and make it smaller if the computer runs out of memory. Changing
+`workers` does not change the results.
 
 The other settings are also at the start of `run.R`. If you change them,
 delete the old results first.

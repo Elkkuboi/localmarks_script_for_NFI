@@ -9,6 +9,10 @@ library(localmarks)
 map_dir <- "maps"
 out_dir <- "results"
 
+# Number of maps that are computed at the same time, each taking about 1.5 GB
+# of memory
+workers <- 8
+
 # Radius of the map (m) and the largest DBH (cm) that is kept
 map_radius <- 300
 max_dbh <- 150
@@ -136,6 +140,29 @@ map_result <- function(file, map) {
   return(list(indices = indices, holes = holes))
 }
 
+# Computes map i and saves its result in out_dir
+compute_map <- function(i) {
+  saveRDS(map_result(files[i], maps[i]), result_files[i])
+  return(invisible(NULL))
+}
+
+# Computes the maps in todo, workers maps at a time, in separate R sessions
+run_maps <- function(todo) {
+  cluster <- parallel::makeCluster(workers)
+  on.exit(parallel::stopCluster(cluster))
+  parallel::clusterEvalQ(cluster, library(localmarks))
+  parallel::clusterExport(cluster, ls(globalenv()))
+  # Split the maps into groups, each with as many maps as there are workers
+  groups <- split(todo, ceiling(seq_along(todo) / workers))
+  for (group in groups) {
+    parallel::parLapply(cluster, group, compute_map)
+    for (i in group) {
+      cat(sprintf("%d/%d %s: done\n", i, length(files), maps[i]))
+    }
+  }
+  return(invisible(NULL))
+}
+
 # Run: each map without a result in out_dir is computed and its result saved,
 # and then the results of all maps are written to indices.csv and holes.csv
 files <- list.files(map_dir, pattern = "\\.rds$", full.names = TRUE)
@@ -143,15 +170,12 @@ maps <- sub("\\.rds$", "", basename(files))
 result_files <- file.path(out_dir, basename(files))
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
-for (i in seq_along(files)) {
-  progress <- sprintf("%d/%d %s:", i, length(files), maps[i])
-  if (file.exists(result_files[i])) {
-    cat(progress, "already done\n")
-  } else {
-    saveRDS(map_result(files[i], maps[i]), result_files[i])
-    cat(progress, "done\n")
-  }
-}
+todo <- which(!file.exists(result_files))
+cat(sprintf(
+  "%d of %d maps already done, %d to compute\n",
+  length(files) - length(todo), length(files), length(todo)
+))
+run_maps(todo)
 
 indices <- NULL
 holes <- NULL
